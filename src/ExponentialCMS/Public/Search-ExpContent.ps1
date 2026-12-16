@@ -71,26 +71,17 @@ function Search-ExpContent {
 
     begin {
         $active = Get-ExpActiveConnection -Cmdlet $PSCmdlet -Connection $Connection
-        $client = $active.Client
-        $lang = $(if ($Language) { $Language } else { $null })
-        $aliases = $(if ($ImageAlias) { $ImageAlias -join ',' } else { $null })
-        $classes = $(if ($Class) { $Class -join ',' } else { $null })
-        $parent = $(if ($PSBoundParameters.ContainsKey('ParentLocationId')) { [System.Nullable[long]]$ParentLocationId } else { $null })
-        $size = $(if ($PSBoundParameters.ContainsKey('PageSize')) { [System.Nullable[int]]$PageSize } else { $null })
-        $none = [System.Threading.CancellationToken]::None
+        $arguments = @{
+            Language         = $(if ($Language) { $Language } else { $null })
+            ImageAliases     = $(if ($ImageAlias) { $ImageAlias -join ',' } else { $null })
+            Classes          = $(if ($Class) { $Class -join ',' } else { $null })
+            ParentLocationId = $(if ($PSBoundParameters.ContainsKey('ParentLocationId')) { $ParentLocationId } else { $null })
+            PageSize         = $(if ($PSBoundParameters.ContainsKey('PageSize')) { $PageSize } else { $null })
+        }
     }
 
     process {
-        $words = $Query
-        $request = {
-            param($limit, $offset, $cursor)
-            $client.SearchAsync($words, $classes, $parent, $lang, $aliases, $limit, $offset, $cursor, $none)
-        }.GetNewClosure()
-        try {
-            Invoke-ExpPagedList -Cmdlet $PSCmdlet -Request $request -PageSize $size
-        }
-        catch {
-            Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $Query
-        }
+        $arguments.Query = $Query
+        Invoke-ExpPagedList -Cmdlet $PSCmdlet -Client $active.Client -Operation Search -Arguments $arguments -Target $Query
     }
 }

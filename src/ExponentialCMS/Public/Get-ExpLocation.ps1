@@ -63,12 +63,7 @@ function Get-ExpLocation {
 
     process {
         foreach ($id in $LocationId) {
-            try {
-                Wait-ExpTask -Task $active.Client.GetLocationAsync($id, $lang, $aliases, [System.Threading.CancellationToken]::None)
-            }
-            catch {
-                Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $id
-            }
+            Receive-ExpTask -Cmdlet $PSCmdlet -Task $active.Client.GetLocationAsync($id, $lang, $aliases, [System.Threading.CancellationToken]::None) -Target $id
         }
     }
 }

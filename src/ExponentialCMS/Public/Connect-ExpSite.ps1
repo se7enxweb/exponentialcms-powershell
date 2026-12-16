@@ -104,12 +104,9 @@ function Connect-ExpSite {
     $client = New-Object -TypeName ExponentialCMS.Client.ExponentialClient -ArgumentList @(, $options)
     $version = $null
     if (-not $SkipCheck) {
-        try {
-            $version = Wait-ExpTask -Task $client.GetVersionAsync([System.Threading.CancellationToken]::None)
-        }
-        catch {
+        $version = Receive-ExpTask -Cmdlet $PSCmdlet -Task $client.GetVersionAsync([System.Threading.CancellationToken]::None) -Target $Url
+        if ($null -eq $version) {
             $client.Dispose()
-            Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $Url
             return
         }
     }

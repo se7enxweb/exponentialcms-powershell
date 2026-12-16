@@ -84,12 +84,7 @@ function Resolve-ExpUrl {
                     $path = '/'
                 }
             }
-            try {
-                Wait-ExpTask -Task $active.Client.ResolvePathAsync($path, $lang, $aliases, [System.Threading.CancellationToken]::None)
-            }
-            catch {
-                Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $address
-            }
+            Receive-ExpTask -Cmdlet $PSCmdlet -Task $active.Client.ResolvePathAsync($path, $lang, $aliases, [System.Threading.CancellationToken]::None) -Target $address
         }
     }
 }

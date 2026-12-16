@@ -84,17 +84,12 @@ function Get-ExpContent {
     process {
         $keys = $(switch ($PSCmdlet.ParameterSetName) { 'Id' { $Id } 'RemoteId' { $RemoteId } 'Path' { $Path } })
         foreach ($key in $keys) {
-            try {
-                switch ($PSCmdlet.ParameterSetName) {
-                    'Id' { $task = $active.Client.GetContentAsync([long]$key, $lang, $aliases, $none) }
-                    'RemoteId' { $task = $active.Client.GetContentByRemoteIdAsync([string]$key, $lang, $aliases, $none) }
-                    'Path' { $task = $active.Client.ResolvePathAsync([string]$key, $lang, $aliases, $none) }
-                }
-                Wait-ExpTask -Task $task
+            switch ($PSCmdlet.ParameterSetName) {
+                'Id' { $task = $active.Client.GetContentAsync([long]$key, $lang, $aliases, $none) }
+                'RemoteId' { $task = $active.Client.GetContentByRemoteIdAsync([string]$key, $lang, $aliases, $none) }
+                'Path' { $task = $active.Client.ResolvePathAsync([string]$key, $lang, $aliases, $none) }
             }
-            catch {
-                Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $key
-            }
+            Receive-ExpTask -Cmdlet $PSCmdlet -Task $task -Target $key
         }
     }
 }

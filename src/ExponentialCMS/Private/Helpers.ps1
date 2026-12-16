@@ -30,33 +30,12 @@ function Get-ExpActiveConnection {
     $Cmdlet.ThrowTerminatingError($record)
 }
 
-function Wait-ExpTask {
+
+function Receive-ExpTask {
     <#
     .SYNOPSIS
-    Waits for a task of the client and returns its result; throws the client's own exception, not the wrapper PowerShell puts around exceptions of .NET methods.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [System.Threading.Tasks.Task] $Task
-    )
-
-    try {
-        $Task.GetAwaiter().GetResult()
-    }
-    catch {
-        $exception = $_.Exception
-        while ($exception -is [System.Management.Automation.MethodInvocationException] -and $null -ne $exception.InnerException) {
-            $exception = $exception.InnerException
-        }
-        throw $exception
-    }
-}
-
-function Write-ExpError {
-    <#
-    .SYNOPSIS
-    Writes a failed request as a non-terminating error of the calling function, with a category that says what went wrong; anything else is thrown on.
+    Waits for a task of the client and writes its result. A failed request becomes a non-terminating error of the
+    calling function (nothing is thrown, so no other error record appears); the result is then nothing.
     #>
     [CmdletBinding()]
     param(
@@ -64,42 +43,75 @@ function Write-ExpError {
         [System.Management.Automation.PSCmdlet] $Cmdlet,
 
         [Parameter(Mandatory = $true)]
-        [System.Management.Automation.ErrorRecord] $ErrorRecord,
+        [System.Threading.Tasks.Task] $Task,
 
         [object] $Target
     )
 
-    $exception = $ErrorRecord.Exception
-    while ($exception -is [System.Management.Automation.MethodInvocationException] -and $null -ne $exception.InnerException) {
-        $exception = $exception.InnerException
+    # WaitAny waits without throwing; the outcome is read from the task.
+    $null = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]@($Task))
+    if ($Task.IsFaulted) {
+        $exception = $Task.Exception.InnerException
+        if ($null -eq $exception) {
+            $exception = $Task.Exception
+        }
+        Write-ExpError -Cmdlet $Cmdlet -Exception $exception -Target $Target
+        return
     }
+    if ($Task.IsCanceled) {
+        Write-ExpError -Cmdlet $Cmdlet -Exception (New-Object -TypeName System.Threading.Tasks.TaskCanceledException -ArgumentList 'The request timed out.') -Target $Target
+        return
+    }
+    $Task.Result
+}
 
-    $category = $null
+function Write-ExpError {
+    <#
+    .SYNOPSIS
+    Writes a failed request as a non-terminating error of the calling function, with a category that says what went
+    wrong; any other exception stops the function.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.PSCmdlet] $Cmdlet,
+
+        [Parameter(Mandatory = $true)]
+        [System.Exception] $Exception,
+
+        [object] $Target
+    )
+
+    $category = [System.Management.Automation.ErrorCategory]::NotSpecified
     $id = 'ExpRequestFailed'
-    if ($exception -is [ExponentialCMS.Client.ExponentialApiException]) {
-        $id = 'ExpApi' + $exception.StatusCode
-        if ($exception -is [ExponentialCMS.Client.ExponentialNotFoundException]) { $category = 'ObjectNotFound' }
-        elseif ($exception -is [ExponentialCMS.Client.ExponentialUnauthorizedException]) { $category = 'AuthenticationError' }
-        elseif ($exception -is [ExponentialCMS.Client.ExponentialForbiddenException]) { $category = 'PermissionDenied' }
-        elseif ($exception -is [ExponentialCMS.Client.ExponentialBadRequestException]) { $category = 'InvalidArgument' }
-        elseif ($exception -is [ExponentialCMS.Client.ExponentialRateLimitedException]) { $category = 'LimitsExceeded' }
+    $terminating = $false
+    if ($Exception -is [ExponentialCMS.Client.ExponentialApiException]) {
+        $id = 'ExpApi' + $Exception.StatusCode
+        if ($Exception -is [ExponentialCMS.Client.ExponentialNotFoundException]) { $category = 'ObjectNotFound' }
+        elseif ($Exception -is [ExponentialCMS.Client.ExponentialUnauthorizedException]) { $category = 'AuthenticationError' }
+        elseif ($Exception -is [ExponentialCMS.Client.ExponentialForbiddenException]) { $category = 'PermissionDenied' }
+        elseif ($Exception -is [ExponentialCMS.Client.ExponentialBadRequestException]) { $category = 'InvalidArgument' }
+        elseif ($Exception -is [ExponentialCMS.Client.ExponentialRateLimitedException]) { $category = 'LimitsExceeded' }
         else { $category = 'ResourceUnavailable' }
     }
-    elseif ($exception -is [System.Net.Http.HttpRequestException]) {
+    elseif ($Exception -is [System.Net.Http.HttpRequestException]) {
         $id = 'ExpConnectionFailed'
         $category = 'ConnectionError'
     }
-    elseif ($exception -is [System.Threading.Tasks.TaskCanceledException]) {
+    elseif ($Exception -is [System.OperationCanceledException]) {
         $id = 'ExpTimeout'
         $category = 'OperationTimeout'
     }
-
-    if ($null -eq $category) {
-        $Cmdlet.ThrowTerminatingError($ErrorRecord)
+    else {
+        $terminating = $true
     }
+
     $record = New-Object -TypeName System.Management.Automation.ErrorRecord -ArgumentList @(
-        $exception, $id, [System.Management.Automation.ErrorCategory]$category, $Target
+        $Exception, $id, [System.Management.Automation.ErrorCategory]$category, $Target
     )
+    if ($terminating) {
+        $Cmdlet.ThrowTerminatingError($record)
+    }
     $Cmdlet.WriteError($record)
 }
 
@@ -121,7 +133,8 @@ function ConvertFrom-ExpSecureString {
 function Invoke-ExpPagedList {
     <#
     .SYNOPSIS
-    Writes the items of a paged list operation, following nextCursor, honoring -First, -Skip and -IncludeTotalCount. Request is a script block that takes (limit, offset, cursor) and returns the task of one page.
+    Writes the items of the paged list operation Children or Search, following nextCursor, honoring -First, -Skip and
+    -IncludeTotalCount of the calling function. Arguments holds the other arguments of the operation.
     #>
     [CmdletBinding()]
     param(
@@ -129,9 +142,16 @@ function Invoke-ExpPagedList {
         [System.Management.Automation.PSCmdlet] $Cmdlet,
 
         [Parameter(Mandatory = $true)]
-        [scriptblock] $Request,
+        [psobject] $Client,
 
-        [System.Nullable[int]] $PageSize
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Children', 'Search')]
+        [string] $Operation,
+
+        [Parameter(Mandatory = $true)]
+        [hashtable] $Arguments,
+
+        [object] $Target
     )
 
     $paging = $Cmdlet.PagingParameters
@@ -145,16 +165,28 @@ function Invoke-ExpPagedList {
         }
         $wantTotal = [bool]$paging.IncludeTotalCount
     }
-    $limit = $PageSize
+    $limit = $Arguments.PageSize
     if ($null -eq $limit -and $first -lt 100) {
         $limit = [int][Math]::Max([uint64]1, $first)
     }
+    $none = [System.Threading.CancellationToken]::None
 
     $emitted = [uint64]0
     $cursor = $null
     $firstPage = $true
     while ($firstPage -or $emitted -lt $first) {
-        $page = Wait-ExpTask -Task (& $Request $limit $offset $cursor)
+        if ($Operation -eq 'Children') {
+            $task = $Client.ListChildrenAsync($Arguments.LocationId, $Arguments.Language, $Arguments.ImageAliases, $limit, $offset,
+                $cursor, $Arguments.Sort, $Arguments.Order, $Arguments.Classes, $Arguments.Depth, $none)
+        }
+        else {
+            $task = $Client.SearchAsync($Arguments.Query, $Arguments.Classes, $Arguments.ParentLocationId, $Arguments.Language,
+                $Arguments.ImageAliases, $limit, $offset, $cursor, $none)
+        }
+        $page = Receive-ExpTask -Cmdlet $Cmdlet -Task $task -Target $Target
+        if ($null -eq $page) {
+            return
+        }
         if ($firstPage -and $wantTotal) {
             $paging.NewTotalCount([uint64]$page.Total, 1.0)
         }

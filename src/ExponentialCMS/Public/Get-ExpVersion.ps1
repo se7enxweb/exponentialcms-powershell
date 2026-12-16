@@ -32,12 +32,9 @@ function Get-ExpVersion {
     )
 
     $active = Get-ExpActiveConnection -Cmdlet $PSCmdlet -Connection $Connection
-    try {
-        $version = Wait-ExpTask -Task $active.Client.GetVersionAsync([System.Threading.CancellationToken]::None)
+    $version = Receive-ExpTask -Cmdlet $PSCmdlet -Task $active.Client.GetVersionAsync([System.Threading.CancellationToken]::None) -Target $active.ApiUrl
+    if ($null -ne $version) {
         Add-Member -InputObject $version -MemberType NoteProperty -Name ClientSchemaHash `
             -Value ([ExponentialCMS.Client.ExponentialClient]::ContractSchemaHash) -PassThru
-    }
-    catch {
-        Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $active.ApiUrl
     }
 }

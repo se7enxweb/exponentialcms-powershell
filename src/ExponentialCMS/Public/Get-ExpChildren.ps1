@@ -92,31 +92,23 @@ function Get-ExpChildren {
 
     begin {
         $active = Get-ExpActiveConnection -Cmdlet $PSCmdlet -Connection $Connection
-        $client = $active.Client
-        $lang = $(if ($Language) { $Language } else { $null })
-        $aliases = $(if ($ImageAlias) { $ImageAlias -join ',' } else { $null })
-        $classes = $(if ($Class) { $Class -join ',' } else { $null })
-        $levels = $(if ($PSBoundParameters.ContainsKey('Depth')) { [System.Nullable[int]]$Depth } else { $null })
-        $size = $(if ($PSBoundParameters.ContainsKey('PageSize')) { [System.Nullable[int]]$PageSize } else { $null })
-        $sortField = $(if ($Sort) { [System.Nullable[ExponentialCMS.Client.SortField]][ExponentialCMS.Client.SortField]$Sort } else { $null })
-        $sortOrder = $null
-        if ($Order -eq 'Ascending') { $sortOrder = [System.Nullable[ExponentialCMS.Client.SortOrder]][ExponentialCMS.Client.SortOrder]::Asc }
-        if ($Order -eq 'Descending') { $sortOrder = [System.Nullable[ExponentialCMS.Client.SortOrder]][ExponentialCMS.Client.SortOrder]::Desc }
-        $none = [System.Threading.CancellationToken]::None
+        $arguments = @{
+            Language     = $(if ($Language) { $Language } else { $null })
+            ImageAliases = $(if ($ImageAlias) { $ImageAlias -join ',' } else { $null })
+            Classes      = $(if ($Class) { $Class -join ',' } else { $null })
+            Depth        = $(if ($PSBoundParameters.ContainsKey('Depth')) { $Depth } else { $null })
+            PageSize     = $(if ($PSBoundParameters.ContainsKey('PageSize')) { $PageSize } else { $null })
+            Sort         = $(if ($Sort) { [ExponentialCMS.Client.SortField]$Sort } else { $null })
+            Order        = $null
+        }
+        if ($Order -eq 'Ascending') { $arguments.Order = [ExponentialCMS.Client.SortOrder]::Asc }
+        if ($Order -eq 'Descending') { $arguments.Order = [ExponentialCMS.Client.SortOrder]::Desc }
     }
 
     process {
         foreach ($id in $LocationId) {
-            $request = {
-                param($limit, $offset, $cursor)
-                $client.ListChildrenAsync($id, $lang, $aliases, $limit, $offset, $cursor, $sortField, $sortOrder, $classes, $levels, $none)
-            }.GetNewClosure()
-            try {
-                Invoke-ExpPagedList -Cmdlet $PSCmdlet -Request $request -PageSize $size
-            }
-            catch {
-                Write-ExpError -Cmdlet $PSCmdlet -ErrorRecord $_ -Target $id
-            }
+            $arguments.LocationId = $id
+            Invoke-ExpPagedList -Cmdlet $PSCmdlet -Client $active.Client -Operation Children -Arguments $arguments -Target $id
         }
     }
 }
