@@ -38,9 +38,15 @@ jobs:
       - name: Build the module
         shell: pwsh
         run: ./build/Build.ps1
+      - name: Pester 5
+        shell: pwsh
+        run: |
+          $pester = Get-Module -ListAvailable -Name Pester | Sort-Object -Property Version -Descending | Select-Object -First 1
+          if ($null -eq $pester -or $pester.Version -lt [version]'5.5.0') { Install-Module -Name Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck }
       - name: Tests against the mock server
         shell: pwsh
         run: |
+          Import-Module -Name Pester -MinimumVersion 5.5.0
           $server = Start-Process -FilePath (Get-Command -Name python).Source -ArgumentList @('tests/mock_server.py', '8765') -PassThru
           foreach ($i in 1..60) { try { $null = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/content/v1/version'; break } catch { Start-Sleep -Milliseconds 500 } }
           $env:EXP_MOCK_URL = 'http://127.0.0.1:8765'
