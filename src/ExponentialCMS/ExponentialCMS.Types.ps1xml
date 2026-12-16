@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later -->
+<Types>
+  <Type>
+    <Name>ExponentialCMS.Client.Content</Name>
+    <Members>
+      <!-- The fields as PowerShell objects ($content.FieldValues.body.text): Fields holds them as JSON elements, and
+           Windows PowerShell 5.1 cannot call the generic GetField[T](). -->
+      <ScriptProperty>
+        <Name>FieldValues</Name>
+        <GetScriptBlock>
+          $values = [ordered]@{}
+          foreach ($key in $this.Fields.Keys) {
+            $raw = $this.Fields[$key].GetRawText()
+            if ($raw -eq 'null') { $values[$key] = $null } else { $values[$key] = ConvertFrom-Json -InputObject $raw }
+          }
+          [pscustomobject]$values
+        </GetScriptBlock>
+      </ScriptProperty>
+    </Members>
+  </Type>
+</Types>

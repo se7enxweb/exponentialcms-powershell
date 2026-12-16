@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Collects the .NET client and its dependencies for the module's lib/ folder (build/Build.ps1). Nothing of this
+       project itself is shipped. The client's version is the one in CLIENT_VERSION. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <ClientVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../CLIENT_VERSION').Trim())</ClientVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ExponentialCMS.Client" Version="[$(ClientVersion)]" />
+  </ItemGroup>
+
+</Project>

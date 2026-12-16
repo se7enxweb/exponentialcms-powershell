@@ -1,0 +1,72 @@
+name: Publish
+
+# A tag v<version> on main whose version is the one in VERSION (and the ModuleVersion of the manifest) is built and
+# tested on GitHub-hosted runners, becomes a GitHub release with the module as a zip, and is published to the
+# PowerShell Gallery with Publish-Module and the API key in the secret PSGALLERY_API_KEY (the Gallery has no trusted
+# publishing). A published version is never changed or replaced; the next fix is the next version (0.0.9, 0.0.10).
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main and is the version of VERSION
+        run: |
+          version=$(cat VERSION)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then echo "::error::the tag $GITHUB_REF_NAME is not v$version"; exit 1; fi
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::the tag is not on main"; exit 1; }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the module
+        shell: pwsh
+        run: ./build/Build.ps1
+      - name: Tests against the mock server
+        shell: pwsh
+        run: |
+          $server = Start-Process -FilePath (Get-Command -Name python).Source -ArgumentList @('tests/mock_server.py', '8765') -PassThru
+          foreach ($i in 1..60) { try { $null = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/content/v1/version'; break } catch { Start-Sleep -Milliseconds 500 } }
+          $env:EXP_MOCK_URL = 'http://127.0.0.1:8765'
+          $configuration = New-PesterConfiguration
+          $configuration.Run.Path = 'tests'
+          $configuration.Run.PassThru = $true
+          $result = Invoke-Pester -Configuration $configuration
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          if ($result.Result -ne 'Passed') { throw "Pester: $($result.FailedCount) failed" }
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          (cd out && zip -qr "../ExponentialCMS-$version.zip" ExponentialCMS)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "the release exists"; exit 0; fi
+          notes=$(awk "/^## $version\$/{f=1;next} /^## /{f=0} f" CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" "ExponentialCMS-$version.zip" --title "$GITHUB_REF_NAME" --notes "$notes"
+      - name: PowerShell Gallery
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (-not $env:PSGALLERY_API_KEY) { throw 'The secret PSGALLERY_API_KEY is not set (see OWNER-CHECKLIST.md).' }
+          $version = (Get-Content -Path VERSION -Raw).Trim()
+          $published = Find-Module -Name ExponentialCMS -RequiredVersion $version -Repository PSGallery -ErrorAction SilentlyContinue
+          if ($published) { "ExponentialCMS $version is already on the PowerShell Gallery"; return }
+          Publish-Module -Path ./out/ExponentialCMS -NuGetApiKey $env:PSGALLERY_API_KEY -Repository PSGallery -ErrorAction Stop
+          "PASS published ExponentialCMS $version"

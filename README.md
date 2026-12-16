@@ -1,0 +1,126 @@
+# ExponentialCMS for PowerShell
+
+A PowerShell module that reads [Exponential](https://github.com/se7enxweb/exponential) sites through their content
+REST API (`/api/content/v1`, the kernel's headless contract): content by id, remote id or path, locations, children,
+search and URL aliases, as objects for the pipeline. It is built on the .NET client
+[ExponentialCMS.Client](https://github.com/se7enxweb/exponentialcms-client-dotnet) (shipped in the module's `lib/`).
+
+Runs on Windows PowerShell 5.1 (.NET Framework 4.6.2 or later) and on PowerShell 7.4 or later on Windows, Linux and
+macOS.
+
+## Install
+
+```powershell
+Install-Module -Name ExponentialCMS -Scope CurrentUser
+```
+
+Each release is also on the [releases page](https://github.com/se7enxweb/exponentialcms-powershell/releases) as a zip:
+unpack its `ExponentialCMS` folder into a folder of `$env:PSModulePath`.
+
+## Use
+
+```powershell
+Connect-ExpSite https://demo.exponential.earth          # anonymous; -ApiKey (Read-Host -AsSecureString) for a key
+
+Get-ExpVersion                                          # kernel, API version, schema hashes
+
+Get-ExpChildren 2                                       # the content below the top of the tree (location 2)
+Get-ExpChildren 2 -Class article -Sort Published -Order Descending -First 10
+Get-ExpChildren 2 | Get-ExpChildren                     # one level deeper, through the pipeline
+Get-ExpChildren 2 -Depth 3 | Group-Object ClassIdentifier
+
+Get-ExpContent -Id 57
+Get-ExpContent -RemoteId f3e90596361e31d496d4026eb624c983
+Get-ExpContent -Path /about/company
+Get-ExpLocation 60
+
+Search-ExpContent fitness -First 5 | Select-Object Name, Url
+Search-ExpContent fitness -IncludeTotalCount -First 0   # only the number of hits
+
+Resolve-ExpUrl https://demo.exponential.earth/Fit-Healthy
+Get-Content urls.txt | Resolve-ExpUrl -ErrorAction SilentlyContinue -ErrorVariable missing
+```
+
+| Function | What it does |
+|---|---|
+| `Connect-ExpSite` | Connects to a site (anonymous, `-ApiKey` or `-AccessToken` as secure strings, `-Language`); becomes the default connection, `-PassThru` returns it for `-Connection` |
+| `Disconnect-ExpSite` | Closes a connection |
+| `Get-ExpVersion` | The contract version of the site, with `ClientSchemaHash` to compare |
+| `Get-ExpContent` | Content by `-Id`, `-RemoteId` or `-Path` |
+| `Get-ExpLocation` | The content at locations (nodes), with the location in `.Location` |
+| `Get-ExpChildren` | The content below locations, streamed page by page (`-First`, `-Skip`, `-Class`, `-Depth`, `-Sort`, `-Order`) |
+| `Search-ExpContent` | Search hits, streamed page by page (`-Class`, `-ParentLocationId`, `-First`, `-IncludeTotalCount`) |
+| `Resolve-ExpUrl` | The content at a URL alias or a full address of the site |
+
+`Get-Help <function> -Full` has the details and examples of each.
+
+### Content and fields
+
+Content is an `ExponentialCMS.Client.Content`: `Id`, `Name`, `ClassIdentifier`, `Location`, `MainLocationId`, `Url`,
+`Published`, `Modified` and the fields of its class. `FieldValues` has the fields as PowerShell objects,
+`GetText('<field>')` the text of one:
+
+```powershell
+$article = Get-ExpContent -Id 57
+$article.FieldValues.title
+$article.FieldValues.body.html
+$article.FieldValues.image.variations | Where-Object alias -eq 'large'
+$article.GetText('body')
+```
+
+### Errors
+
+A failed request is a non-terminating error, so the other items of a pipeline are still read. Its category says what
+happened (ObjectNotFound for 404, AuthenticationError for 401, PermissionDenied for 403, InvalidArgument for 400,
+LimitsExceeded for 429, ConnectionError, OperationTimeout, ResourceUnavailable), its `TargetObject` is the id, path or
+address, and its exception is the client's (`ExponentialCMS.Client.ExponentialNotFoundException` ...) with the RFC
+9457 problem in `.Problem` and the server's `.RequestId`. Use `-ErrorAction Stop` to stop at the first.
+
+### Several sites
+
+```powershell
+$demo = Connect-ExpSite https://demo.exponential.earth -PassThru
+$docs = Connect-ExpSite https://www.example.com -ApiKey $key -PassThru
+Get-ExpChildren 2 -Connection $demo
+Search-ExpContent install -Connection $docs
+```
+
+## Build and test
+
+CI builds and tests on GitHub-hosted runners: the module is assembled by `build/Build.ps1` (the scripts of
+`src/ExponentialCMS` and, in `lib/`, ExponentialCMS.Client from nuget.org at the version in `CLIENT_VERSION` with its
+netstandard2.0 dependencies; needs the .NET SDK), checked with PSScriptAnalyzer, and tested with Pester 5 against
+`tests/mock_server.py` on Windows PowerShell 5.1 and PowerShell 7 on Windows, Linux and macOS.
+
+```powershell
+./build/Build.ps1
+python3 tests/mock_server.py 8765 &      # a stand-in for an installation
+Invoke-Pester tests
+```
+
+## Other clients
+
+The same contract, for other platforms. The contract itself is described in the
+[headless guides](https://github.com/se7enxweb/exponential/tree/main/doc/eng-us/headless) and on
+[eZpedia](https://ezpedia.exponential.earth/en/exp/headless).
+
+- .NET (C#): [ExponentialCMS.Client](https://www.nuget.org/packages/ExponentialCMS.Client) on NuGet, the client this module uses
+- TypeScript: [@exponentialcms/client-typescript](https://www.npmjs.com/package/@exponentialcms/client-typescript) on npm
+- Python: [exponentialcms-client-python](https://github.com/se7enxweb/exponentialcms-client-python)
+- Dart and Flutter: [exponentialcms_client](https://pub.dev/packages/exponentialcms_client) on pub.dev
+- PHP: [se7enxweb/exponentialcms-client-php](https://packagist.org/packages/se7enxweb/exponentialcms-client-php) on Packagist
+- Swift and Objective-C: [exponentialcms-client-swift](https://github.com/se7enxweb/exponentialcms-client-swift)
+- C++/Qt (KDE): [exponentialcms-client-qt](https://github.com/se7enxweb/exponentialcms-client-qt)
+- Vala/GObject (GNOME): [exponentialcms-client-vala](https://github.com/se7enxweb/exponentialcms-client-vala)
+- Haiku: [exponentialcms-client-haiku](https://github.com/se7enxweb/exponentialcms-client-haiku)
+- Amiga: [exponentialcms-client-amiga](https://github.com/se7enxweb/exponentialcms-client-amiga)
+
+## Versions
+
+The first version is 0.0.1 (`VERSION`, and `ModuleVersion` in the manifest). A version is a tag `v<version>` on
+`main`; the Publish workflow builds and tests it, attaches the module as a zip to a GitHub release and publishes it to
+the PowerShell Gallery. A published version is never changed or replaced; the last position counts on (0.0.9, 0.0.10).
+
+## License
+
+MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later, at your choice: see [LICENSING.md](LICENSING.md).
