@@ -149,7 +149,7 @@ The same contract, generated for other platforms. The contract itself is describ
 
 ## Versions
 
-The first version is 0.0.1 (`VERSION`, and `ModuleVersion` in the manifest). A version is a tag `v<version>` on
+The first version was 0.0.1; the current one is in `VERSION` (and `ModuleVersion` in the manifest). A version is a tag `v<version>` on
 `main`; the Publish workflow builds and tests it, attaches the module as a zip to a GitHub release and publishes it to
 the PowerShell Gallery. A published version is never changed or replaced; the last position counts on (0.0.9, 0.0.10).
 
