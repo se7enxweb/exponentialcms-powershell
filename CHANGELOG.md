@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.2
+
+- Updated: The module runs on the .NET client ExponentialCMS.Client 0.0.2 (`CLIENT_VERSION`), generated from the
+  kernel's extended contract (schema `50720e4973cc`) with every kernel feature set.
+- Updated: `Get-ExpContent -Path` and `Resolve-ExpUrl` send the address as `urlAlias`, which `GET /resolve` takes now;
+  `path` is deprecated.
+- Updated: The stand-in installation of the tests serves the extended contract and resolves `urlAlias`.
+
 ## 0.0.1
 
 - Added: The PowerShell module ExponentialCMS on the .NET client ExponentialCMS.Client 0.0.1: `Connect-ExpSite`
