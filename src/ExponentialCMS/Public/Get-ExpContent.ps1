@@ -87,7 +87,7 @@ function Get-ExpContent {
             switch ($PSCmdlet.ParameterSetName) {
                 'Id' { $task = $active.Client.GetContentAsync([long]$key, $lang, $aliases, $none) }
                 'RemoteId' { $task = $active.Client.GetContentByRemoteIdAsync([string]$key, $lang, $aliases, $none) }
-                'Path' { $task = $active.Client.ResolvePathAsync([string]$key, $null, $lang, $aliases, $none) }
+                'Path' { $task = $active.Client.ResolvePathAsync([string]$key, [string]$key, $lang, $aliases, $none) }
             }
             Receive-ExpTask -Cmdlet $PSCmdlet -Task $task -Target $key
         }

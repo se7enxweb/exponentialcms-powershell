@@ -1,6 +1,6 @@
 @{
     RootModule           = 'ExponentialCMS.psm1'
-    ModuleVersion        = '0.0.2'
+    ModuleVersion        = '0.0.3'
     CompatiblePSEditions = @('Desktop', 'Core')
     GUID                 = 'ea9a1ab2-e96d-4224-a9e4-0d5d89e16ac8'
     Author               = '7x (se7enx.com)'

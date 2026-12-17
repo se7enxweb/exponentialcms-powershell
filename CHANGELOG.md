@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.3
+
+- Updated: `Get-ExpContent -Path` and `Resolve-ExpUrl` send the address as both `urlAlias` and `path`. 0.0.2 sent only
+  `urlAlias`, which installations on a kernel before the 6.0.15 contract do not know (they answer "path is required");
+  the kernel takes `urlAlias` when both are sent. Still on ExponentialCMS.Client 0.0.2.
+
 ## 0.0.2
 
 - Updated: The module runs on the .NET client ExponentialCMS.Client 0.0.2 (`CLIENT_VERSION`), generated from the
